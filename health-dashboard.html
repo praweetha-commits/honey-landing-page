@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Health Dashboard — 7 Days</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --teal: #0d9488;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 1.5rem;
+    }
+    .header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .kpi-label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .kpi-value {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .kpi-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .chart-card {
+      margin-bottom: 20px;
+    }
+    .chart-title {
+      font-size: 1rem;
+      font-weight: 600;
+      margin: 0 0 12px 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      background: #f8fafc;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>แดชบอร์ดติดตามสุขภาพส่วนตัว (7 วัน)</h1>
+      <p id="profileInfo">น้ำหนักตัว: 85 กก.</p>
+    </div>
+
+    <div class="kpis">
+      <div class="card">
+        <div class="kpi-label">จำนวนวันออกกำลังกาย</div>
+        <div class="kpi-value" id="kpiExerciseDays">-</div>
+        <div class="kpi-sub">เป้าหมาย 5 วัน/สัปดาห์</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">เวลารวมออกกำลังกาย</div>
+        <div class="kpi-value" id="kpiTotalMinutes">-</div>
+        <div class="kpi-sub">หน่วย: นาที</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">ชั่วโมงนอนเฉลี่ย</div>
+        <div class="kpi-value" id="kpiAvgSleep">-</div>
+        <div class="kpi-sub">เกณฑ์แนะนำ 7–9 ชม./คืน</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">ปริมาณน้ำเฉลี่ย</div>
+        <div class="kpi-value" id="kpiAvgWater">-</div>
+        <div class="kpi-sub">ลิตร/วัน (อ้างอิงตามน้ำหนักตัว)</div>
+      </div>
+    </div>
+
+    <div class="card chart-card">
+      <h2 class="chart-title">แนวโน้มชั่วโมงนอนและปริมาณน้ำ (7 วัน)</h2>
+      <canvas id="healthChart" height="100"></canvas>
+    </div>
+
+    <div class="card">
+      <h2 class="chart-title">รายการกิจกรรมแต่ละวัน</h2>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>วันที่</th>
+              <th>กิจกรรมออกกำลังกาย</th>
+              <th>เวลา (นาที)</th>
+              <th>ชั่วโมงนอน</th>
+              <th>ปริมาณน้ำ (ลิตร)</th>
+            </tr>
+          </thead>
+          <tbody id="logTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const healthData = {
+      weight_kg: 85,
+      logs: [
+        { date: "7 ก.ย. (จันทร์)", activity: "วิ่ง", minutes: 30, sleep: 7.2, water: 1.8 },
+        { date: "8 ก.ย. (อังคาร)", activity: "ปั่นจักรยาน", minutes: 45, sleep: 6.5, water: 1.5 },
+        { date: "9 ก.ย. (พุธ)", activity: "เดินเร็ว", minutes: 30, sleep: 7.5, water: 2.2 },
+        { date: "10 ก.ย. (พฤหัสฯ)", activity: "พักฟื้น", minutes: 0, sleep: 8.0, water: 2.5 },
+        { date: "11 ก.ย. (ศุกร์)", activity: "วิ่ง", minutes: 35, sleep: 7.0, water: 2.4 },
+        { date: "12 ก.ย. (เสาร์)", activity: "ว่ายน้ำ", minutes: 40, sleep: 8.2, water: 2.6 },
+        { date: "13 ก.ย. (อาทิตย์)", activity: "ยืดเหยียด / โยคะ", minutes: 20, sleep: 7.8, water: 2.3 }
+      ]
+    };
+
+    document.getElementById("profileInfo").textContent = `น้ำหนักตัว: ${healthData.weight_kg} กก.`;
+
+    const exerciseDays = healthData.logs.filter(d => d.minutes > 0).length;
+    const totalMinutes = healthData.logs.reduce((sum, d) => sum + d.minutes, 0);
+    const avgSleep = (healthData.logs.reduce((sum, d) => sum + d.sleep, 0) / healthData.logs.length).toFixed(1);
+    const avgWater = (healthData.logs.reduce((sum, d) => sum + d.water, 0) / healthData.logs.length).toFixed(2);
+
+    document.getElementById("kpiExerciseDays").textContent = `${exerciseDays} / ${healthData.logs.length} วัน`;
+    document.getElementById("kpiTotalMinutes").textContent = `${totalMinutes} นาที`;
+    document.getElementById("kpiAvgSleep").textContent = `${avgSleep} ชม.`;
+    document.getElementById("kpiAvgWater").textContent = `${avgWater} ลิตร`;
+
+    const tbody = document.getElementById("logTableBody");
+    healthData.logs.forEach(item => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${item.date}</td>
+        <td>${item.activity}</td>
+        <td>${item.minutes}</td>
+        <td>${item.sleep}</td>
+        <td>${item.water}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    const ctx = document.getElementById("healthChart").getContext("2d");
+    new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: healthData.logs.map(d => d.date),
+        datasets: [
+          {
+            label: "ชั่วโมงนอน (ชม.)",
+            data: healthData.logs.map(d => d.sleep),
+            borderColor: "#2563eb",
+            backgroundColor: "rgba(37, 99, 235, 0.12)",
+            tension: 0.3,
+            yAxisID: "y"
+          },
+          {
+            label: "ปริมาณน้ำ (ลิตร)",
+            data: healthData.logs.map(d => d.water),
+            borderColor: "#0d9488",
+            backgroundColor: "rgba(13, 148, 136, 0.12)",
+            tension: 0.3,
+            yAxisID: "y1"
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          y: {
+            type: "linear",
+            position: "left",
+            title: { display: true, text: "ชั่วโมงนอน" },
+            min: 0,
+            max: 10
+          },
+          y1: {
+            type: "linear",
+            position: "right",
+            title: { display: true, text: "ปริมาณน้ำ (ลิตร)" },
+            min: 0,
+            max: 4,
+            grid: { drawOnChartArea: false }
+          }
+        }
+      }
+    });
+  </script>
+</body>
+</html>
